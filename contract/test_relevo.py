@@ -25,7 +25,7 @@ def versions(bus):
     for image in (PYTHON, JAVA):
         if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode:
             pytest.skip(f"Falta la imagen {image}")
-    original = os.environ.get("PAYMENT_IMAGE", PYTHON)
+    original = os.environ.get("PAYMENT_IMAGE", JAVA)
     yield
     switch(original)
 

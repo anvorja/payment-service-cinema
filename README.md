@@ -6,8 +6,18 @@ Nequi, Bancolombia…): sus datos de pago nunca pasan por nuestros servicios.
 
 ## Stack
 
-FastAPI + SQLAlchemy 2 + Alembic + `aiokafka`, puerto **8003**. Base propia
+Java 21 y Spring Boot 4.2, con arquitectura limpia (scaffold de Bancolombia), puerto **8003**. Base propia
 **`cinema_payments`** (dueño único: este servicio).
+
+**Hay otra versión en Python en la rama `python`**, con las mismas rutas, eventos y base. La que opera es esta.
+
+| Módulo | Qué contiene |
+|---|---|
+| `domain/model` | Reglas de los pagos y los puertos (`gateways`). Java puro |
+| `domain/usecase` | Un caso de uso por intención: cobrar, aplicar un resultado, reembolsar… |
+| `infrastructure/driven-adapters` | Base de datos, eventos (outbox y Kafka) y Wompi |
+| `infrastructure/entry-points` | API, consumidor de `payment.initiated` y reconciliación periódica |
+| `applications/app-service` | Arranque y configuración |
 
 ## Flujo de una compra de boletas
 
@@ -122,14 +132,9 @@ reiniciarlo no vuelve a leer el `.env`.
 En **producción** cambian también las llaves `WOMPI_*` (las de producción), `WOMPI_API_URL`
 (`https://production.wompi.co/v1`), `CORS_ORIGINS` y la URL de eventos en el panel de Wompi.
 
-## Migraciones (Alembic)
+## Base de datos
 
-```bash
-alembic upgrade head      # o MIGRATE_ON_START=true
-alembic current
-```
-
-Base nueva: `CREATE DATABASE cinema_payments;` y arrancar (o `alembic upgrade head`).
+Con `MIGRATE_ON_START=true` crea lo que falte al arrancar. En una base que ya usó la versión en Python no cambia nada.
 
 ## Correr en local
 
@@ -139,16 +144,15 @@ también avise por webhook a tu máquina, ver `infra-cinema/DEVELOPMENT.md`,
 volver de Wompi o por el reconciliador.
 
 ```bash
-pip install -r requirements-dev.txt
-pytest                                   # dominio y gateway de Wompi
-uvicorn app.main:app --reload --port 8003
+./gradlew build          # pruebas, reglas de arquitectura y 90 % de cobertura del dominio
+./gradlew bootRun        # con las variables de .env.example; normalmente se usa Docker (infra-cinema)
 ```
 
 ## Eventos que no se pierden (outbox)
 
 El resultado de un pago y su evento se guardan en la misma transacción (tabla `payment_outbox`). Un proceso aparte
 los publica en Kafka y reintenta hasta lograrlo. Un evento puede llegar repetido, pero no perderse: booking y
-catalog ya ignoran los repetidos. Antes de desplegar hay que aplicar la migración `0002_outbox`.
+catalog ya ignoran los repetidos.
 
 Las pruebas de `contract/` comprueban este flujo completo: ver [`contract/README.md`](contract/README.md).
 
@@ -180,9 +184,19 @@ reenvío de eventos por prefijo de referencia.
 - **Nadie hace push directo** a `main` ni a `develop`: todo entra por pull request, con los checks de CI en verde.
 - **En `develop` se usa squash:** cada feature queda como un solo commit con el título del PR.
 - **En `main` se usa merge commit:** cada release o hotfix queda visible como una unidad.
-- **Todavía no hay releases:** la app no está completa, así que `main` se queda como está hasta el
-  primer `release/*`. Desde entonces, cada versión se etiqueta en `main` (`git tag -a v1.0.0`) con
-  [versionado semántico](https://semver.org/lang/es/).
+- **Versiones:** cada una se etiqueta en `main` con [versionado semántico](https://semver.org/lang/es/). `v1` es Python y
+  `v2` en adelante, Spring Boot.
+
+### Las dos versiones
+
+| Rama | Versión |
+|---|---|
+| `develop`, `main` | **Spring Boot**: la que opera |
+| `python` | Python: se mantiene para poder volver a ella |
+
+**Un cambio en los eventos, las rutas o la base va a las dos**: un PR a `develop` y otro a `python`. Las dos pasan las mismas
+pruebas de [`contract/`](contract/README.md), y `contract/test_relevo.py` comprueba que se puede cambiar de una a otra sin
+perder compras. Nunca deben correr las dos a la vez.
 
 ```bash
 git switch develop && git pull
@@ -198,9 +212,10 @@ estos checks; si se renombra un job, hay que actualizar `.github/rulesets/*.json
 
 | Check | Qué revisa |
 | ----- | ---------- |
-| `Lint` | Ruff con las reglas de `ruff.toml`. |
-| `Calidad y build` | Instala las dependencias, compila todo el código y carga la app con configuración falsa (sin base de datos ni Kafka); corre las pruebas con pytest. |
-| `Imagen Docker` | Construye la imagen y comprueba que la app carga dentro de ella, sin red. |
+| `Lint` | Ruff en las pruebas de contrato. |
+| `Calidad y build` | Compila, pruebas, reglas de arquitectura y 90 % de cobertura en el dominio. |
+| `Imagen Docker` | Construye la imagen y comprueba que arranca, sin red. |
+| `Contrato (Kafka y HTTP)` | El flujo completo con Kafka, booking e inventory, y el cambio entre Java y Python. |
 
 Con cada push a `develop` o `main` (es decir, al fusionar un PR), y solo si pasaron los checks, se
 publica en Docker Hub **la misma imagen que se probó** (no se reconstruye):
