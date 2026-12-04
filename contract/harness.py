@@ -58,6 +58,8 @@ class FakeWompi:
     def __init__(self):
         self.transactions: dict[str, dict] = {}
         self.voided: list[str] = []
+        # Lo que pasa mientras payment consulta una referencia: {referencia: función}.
+        self.during_lookup: dict = {}
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -82,6 +84,7 @@ class FakeWompi:
                     return self.reply(404, {})
                 if url.path == "/v1/transactions":
                     ref = parse_qs(url.query)["reference"][0]
+                    fake.during_lookup.pop(ref, lambda: None)()
                     return self.reply(200, {"data": [t for t in fake.transactions.values() if t["reference"] == ref]})
                 found = fake.transactions.get(url.path.rsplit("/", 1)[-1])
                 return self.reply(200, {"data": found}) if found else self.reply(404, {})
