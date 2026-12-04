@@ -1,23 +1,15 @@
-FROM python:3.12-slim
+FROM eclipse-temurin:21-jdk-alpine AS build
+WORKDIR /workspace
+COPY . .
+RUN ./gradlew --no-daemon -q :app-service:bootJar
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
-
-WORKDIR /app
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY alembic.ini .
-COPY alembic/ ./alembic/
-COPY app/ ./app/
-
-RUN adduser --disabled-password --gecos "" appuser
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /opt/payment
+COPY --from=build /workspace/applications/app-service/build/libs/payment-service.jar app.jar
+RUN adduser -D appuser
 USER appuser
-
 EXPOSE 8003
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8003"]
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD wget -qO- http://localhost:8003/health > /dev/null
+ENTRYPOINT ["java", "-jar", "app.jar"]

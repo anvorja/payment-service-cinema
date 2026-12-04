@@ -12,7 +12,8 @@ sirven igual para la versión en Python y para la de Java. Son las K1–K9 de `P
 
 ```bash
 # Desde payment-service-cinema
-docker build -t payment-service-cinema:contract .
+docker build -t payment-service-cinema:spring .
+docker build -t payment-service-cinema:contract https://github.com/anvorja/payment-service-cinema.git#python
 docker build -t booking-service-cinema:contract ../booking-service-cinema
 docker build -t inventory-service-cinema:contract ../inventory-service-cinema
 pip install -r contract/requirements.txt
@@ -20,7 +21,7 @@ cd contract && pytest
 ```
 
 - Usan contenedores y puertos propios: no tocan el entorno de desarrollo.
-- `PAYMENT_IMAGE=otra-imagen pytest` prueba otra versión de payment.
+- Se prueba la versión en Spring. `PAYMENT_IMAGE=payment-service-cinema:contract pytest` prueba la de Python.
 - Sin las imágenes de booking e inventory, K9 se omite.
 - Si algo falla, los logs quedan en `contract/ultima-ejecucion.log`.
 - `schemas/` es una copia de los esquemas de `kafka-schemas-cinema`: si cambian allí, cópialos aquí.

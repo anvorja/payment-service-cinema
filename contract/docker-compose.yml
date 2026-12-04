@@ -41,7 +41,7 @@ services:
     image: redis:7-alpine
 
   payment:
-    image: ${PAYMENT_IMAGE:-payment-service-cinema:contract}
+    image: ${PAYMENT_IMAGE:-payment-service-cinema:spring}
     ports: ["127.0.0.1:38003:8003"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
