@@ -118,4 +118,3 @@ tests/
 requirements-dev.txt
 contract/
 pytest.ini
-spring/

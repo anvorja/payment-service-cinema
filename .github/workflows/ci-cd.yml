@@ -1,17 +1,12 @@
 name: CI/CD
 
-# CI en cada PR a main/develop. Los rulesets exigen como status checks los jobs "Lint", "Calidad y build", "Imagen Docker":
-# si se renombra uno, actualizar .github/rulesets/*.json.
-# CD, tras pasar los checks, con la misma imagen que probó CI (no se reconstruye):
-#   push a develop → Docker Hub `develop` + `<sha>`
-#   push a main    → Docker Hub `latest` + `<sha>`
-# Solo publica la imagen: no despliega en ningún servicio (tampoco en Render).
-# Secrets: DOCKER_USERNAME, DOCKER_TOKEN.
+# Versión en Python de payment. La que opera es la de Spring Boot, en develop y main.
+# Este CI comprueba en cada cambio que la versión en Python sigue funcionando. No publica imágenes.
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [python]
   push:
-    branches: [main, develop]
+    branches: [python]
   workflow_dispatch:
 
 concurrency:
@@ -85,30 +80,6 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Prueba de humo (la app carga dentro de la imagen, sin red)
         run: docker run --rm --network none -e DATABASE_URL -e JWT_SECRET -e WOMPI_PUBLIC_KEY -e WOMPI_PRIVATE_KEY -e WOMPI_INTEGRITY_SECRET -e WOMPI_EVENTS_SECRET -e WOMPI_API_URL -e WOMPI_CHECKOUT_URL -e PAYMENTS_REDIRECT_URL --entrypoint python payment-service-cinema:ci -c "import app.main"
-      # En main y develop: la imagen probada viaja al job de publicación, que corre cuando pasan todos los checks.
-      - name: Guardar la imagen probada
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
-        run: docker save payment-service-cinema:ci | gzip > image.tar.gz
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
-        with:
-          name: image
-          path: image.tar.gz
-          retention-days: 1
-
-  java:
-    name: Java (arquitectura, pruebas y cobertura)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
-      - working-directory: spring
-        run: ./gradlew build validateStructure --console=plain
 
   contract:
     name: Contrato (Kafka y HTTP)
@@ -119,23 +90,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
-      - name: Imagen de payment en Java
-        # Se compila aquí, con la caché de Gradle: dentro de Docker se descargaba todo cada vez y Maven lo rechazaba (429).
-        run: |
-          for attempt in 1 2 3; do
-            (cd spring && ./gradlew :app-service:bootJar --console=plain) && break
-            [ "$attempt" = 3 ] && exit 1
-            sleep 45
-          done
-          libs=applications/app-service/build/libs
-          mkdir -p "/tmp/jar/workspace/$libs"
-          cp "spring/$libs/payment-service.jar" "/tmp/jar/workspace/$libs/"
-          docker build --build-context build=/tmp/jar -t payment-service-cinema:spring spring
       - name: Imágenes de payment, booking e inventory
         run: |
           docker build -q -t payment-service-cinema:contract .
@@ -148,50 +102,6 @@ jobs:
         run: |
           pip install -q -r requirements.txt
           pytest -q
-      - name: Las mismas pruebas con la versión en Java
-        working-directory: contract
-        run: PAYMENT_IMAGE=payment-service-cinema:spring pytest -q --ignore=test_relevo.py
       - name: Logs si algo falla
         if: failure()
         run: tail -n 300 contract/*.log
-
-  publish:
-    name: Publicar imagen
-    # Push a main o develop, y solo después de que pasaron los checks exigidos.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
-    needs: [lint, quality, docker, contract]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      IMAGE: docker.io/${{ secrets.DOCKER_USERNAME }}/payment-service-cinema
-      # latest = producción (main); develop = integración.
-      CHANNEL: ${{ github.ref == 'refs/heads/main' && 'latest' || 'develop' }}
-    steps:
-      - name: Obtener short SHA
-        id: vars
-        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: image
-
-      - name: Cargar la imagen probada (no se reconstruye)
-        run: gunzip -c image.tar.gz | docker load
-
-      - name: Login en Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_TOKEN }}
-
-      - name: Push a Docker Hub (canal y <sha>)
-        run: |
-          for tag in "$CHANNEL" "${{ steps.vars.outputs.SHORT_SHA }}"; do
-            docker tag payment-service-cinema:ci "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
-          done
-          {
-            echo "### Imagen publicada"
-            echo "- \`$IMAGE:$CHANNEL\` y \`$IMAGE:${{ steps.vars.outputs.SHORT_SHA }}\`"
-            echo "- Esta imagen no se despliega sola: sirve para correr el servicio en cualquier lado."
-          } >> "$GITHUB_STEP_SUMMARY"
