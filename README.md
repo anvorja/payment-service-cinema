@@ -97,12 +97,30 @@ Todas en `.env.example`. Las esenciales:
 | `CORS_ORIGINS` | Orígenes del frontend, separados por coma |
 | `WOMPI_PUBLIC_KEY`, `WOMPI_PRIVATE_KEY`, `WOMPI_INTEGRITY_SECRET`, `WOMPI_EVENTS_SECRET` | Llaves del comercio (Wompi → Desarrolladores). Sandbox: `pub_test_`, `prv_test_`, `test_integrity_`, `test_events_` |
 | `WOMPI_API_URL` | `https://sandbox.wompi.co/v1` o `https://production.wompi.co/v1` |
-| `PAYMENTS_REDIRECT_URL` | Página de resultado del frontend. **Wompi no acepta `localhost`**: en local, `http://lvh.me:5173/pago/resultado` |
+| `PAYMENTS_REDIRECT_URL` | Página de resultado del frontend. Cambia según el ambiente: ver la tabla de abajo |
 | `PAYMENTS_REFERENCE_PREFIX` | `cinemaplus` |
 
 El servicio no arranca si falta una llave (falla con el nombre de la variable).
 **La llave privada es obligatoria:** Wompi ya no responde la consulta de una
 transacción sin ella (devuelve `404` aunque la transacción exista).
+
+### A dónde vuelve Wompi después de pagar
+
+`PAYMENTS_REDIRECT_URL` debe ser la dirección en la que la persona abrió la app. Wompi no acepta
+`localhost`; en local se usa `lvh.me`, que apunta a tu propia máquina.
+
+| Dónde corre la app | `PAYMENTS_REDIRECT_URL` |
+|---|---|
+| Desarrollo, todo en Docker | `http://lvh.me:8090/pago/resultado` |
+| Desarrollo, `cinema_ui` con `pnpm dev` | `http://lvh.me:5173/pago/resultado` |
+| Compartida por ngrok | `https://<dominio de ngrok>/pago/resultado` |
+| **Producción** | `https://<dominio público de la web>/pago/resultado` |
+
+Después de cambiarla hay que recrear el contenedor (`up -d --force-recreate --no-deps payment-service`):
+reiniciarlo no vuelve a leer el `.env`.
+
+En **producción** cambian también las llaves `WOMPI_*` (las de producción), `WOMPI_API_URL`
+(`https://production.wompi.co/v1`), `CORS_ORIGINS` y la URL de eventos en el panel de Wompi.
 
 ## Migraciones (Alembic)
 
@@ -115,7 +133,7 @@ Base nueva: `CREATE DATABASE cinema_payments;` y arrancar (o `alembic upgrade he
 
 ## Correr en local
 
-La app debe abrirse en `http://lvh.me:5173` (ver `cinema_ui`). Para que Wompi
+La app debe abrirse en `http://lvh.me:8090` (Docker) o `http://lvh.me:5173` (`pnpm dev`), no en `localhost`. Para que Wompi
 también avise por webhook a tu máquina, ver `infra-cinema/DEVELOPMENT.md`,
 "Pagos con Wompi en local". Sin webhook funciona igual: el resultado llega al
 volver de Wompi o por el reconciliador.
