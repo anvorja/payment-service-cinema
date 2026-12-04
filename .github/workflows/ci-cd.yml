@@ -122,7 +122,7 @@ jobs:
       - name: Imágenes de payment, booking e inventory
         run: |
           docker build -q -t payment-service-cinema:contract .
-          docker build -q -t payment-service-cinema:spring spring
+          docker build --progress=plain -t payment-service-cinema:spring spring
           for s in booking inventory; do
             git clone -q --depth 1 -b develop "https://github.com/${{ github.repository_owner }}/$s-service-cinema.git" "/tmp/$s"
             docker build -q -t "$s-service-cinema:contract" "/tmp/$s"
@@ -137,7 +137,7 @@ jobs:
         run: PAYMENT_IMAGE=payment-service-cinema:spring pytest -q --ignore=test_relevo.py
       - name: Logs si algo falla
         if: failure()
-        run: tail -n 200 contract/ultima-ejecucion.log
+        run: tail -n 300 contract/*.log
 
   publish:
     name: Publicar imagen

@@ -40,7 +40,10 @@ public class OutboxPublisher implements SmartLifecycle {
     @Override
     public void start() {
         if (connection.isConfigured()) {
-            worker.set(Thread.ofPlatform().name("outbox").daemon().start(this::run));
+// Se registra antes de arrancar: si no, el hilo puede creer que ya lo detuvieron y terminar.
+            final Thread thread = Thread.ofPlatform().name("outbox").daemon().unstarted(this::run);
+            worker.set(thread);
+            thread.start();
         }
     }
 
