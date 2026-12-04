@@ -1,12 +1,12 @@
 {
-  "name": "develop",
+  "name": "python",
   "target": "branch",
   "enforcement": "active",
   "conditions": {
     "ref_name": {
       "exclude": [],
       "include": [
-        "refs/heads/develop"
+        "refs/heads/python"
       ]
     }
   },

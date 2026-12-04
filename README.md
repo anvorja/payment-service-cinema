@@ -1,4 +1,7 @@
-# payment-service-cinema
+# payment-service-cinema (versión en Python)
+
+> **La versión que opera es la de Spring Boot**, en `develop` y `main`. Esta rama mantiene la de Python, con sus pruebas, para
+> poder volver a ella. Los PR de esta versión van a `python`.
 
 Cobra las boletas y las recargas de la tarjeta Cinema+ con el **Web Checkout de
 Wompi** y guarda el historial de pagos. La persona paga en Wompi (tarjeta, PSE,
@@ -167,56 +170,12 @@ referencias que no son suyas (`cinemaplus-…` vs `drinks-…`). Para desplegar 
 dos a la vez (Render), crear un segundo comercio sandbox en Wompi, o poner un
 reenvío de eventos por prefijo de referencia.
 
-## Flujo de trabajo: Gitflow
+## Ramas
 
-| Rama        | Sale de   | Entra a (vía PR)         | Método en GitHub | Para |
-| ----------- | --------- | ------------------------ | ---------------- | ---- |
-| `main`      | —         | —                        | —                | Lo que está en producción. Cada merge es una versión. |
-| `develop`   | `main`    | —                        | —                | Integración de lo próximo a publicar. Rama por defecto. |
-| `feature/*` | `develop` | `develop`                | **Squash**       | Una funcionalidad o cambio: `feature/mi-cambio`. |
-| `release/*` | `develop` | `main` y luego `develop` | **Merge** a `main`; **Squash** a `develop` | Preparar una versión: `release/1.0.0`. Solo ajustes finales. |
-| `hotfix/*`  | `main`    | `main` y luego `develop` | **Merge** a `main`; **Squash** a `develop` | Corrección urgente en producción. |
+| Rama | Versión |
+|---|---|
+| `develop`, `main` | Spring Boot: la que opera |
+| `python` | Python: esta |
 
-- **Nadie hace push directo** a `main` ni a `develop`: todo entra por pull request, con los checks de CI en verde.
-- **En `develop` se usa squash:** cada feature queda como un solo commit con el título del PR.
-- **En `main` se usa merge commit:** cada release o hotfix queda visible como una unidad.
-- **Todavía no hay releases:** la app no está completa, así que `main` se queda como está hasta el
-  primer `release/*`. Desde entonces, cada versión se etiqueta en `main` (`git tag -a v1.0.0`) con
-  [versionado semántico](https://semver.org/lang/es/).
-
-```bash
-git switch develop && git pull
-git switch -c feature/mi-cambio
-# ...commits...
-git push -u origin feature/mi-cambio   # abrir PR hacia develop → Squash and merge
-```
-
-## CI/CD
-
-GitHub Actions (`.github/workflows/`) corre en cada PR hacia `main` o `develop`. Los rulesets exigen
-estos checks; si se renombra un job, hay que actualizar `.github/rulesets/*.json`.
-
-| Check | Qué revisa |
-| ----- | ---------- |
-| `Lint` | Ruff con las reglas de `ruff.toml`. |
-| `Calidad y build` | Instala las dependencias, compila todo el código y carga la app con configuración falsa (sin base de datos ni Kafka); corre las pruebas con pytest. |
-| `Imagen Docker` | Construye la imagen y comprueba que la app carga dentro de ella, sin red. |
-
-Con cada push a `develop` o `main` (es decir, al fusionar un PR), y solo si pasaron los checks, se
-publica en Docker Hub **la misma imagen que se probó** (no se reconstruye):
-
-- `develop` → `<usuario>/payment-service-cinema:develop` y `:<sha>`
-- `main` → `<usuario>/payment-service-cinema:latest` y `:<sha>`
-
-El flujo no despliega en ningún servicio (tampoco en Render): solo publica la imagen.
-
-### Configuración en GitHub (una vez)
-
-- **Rulesets:** `main` y `develop` se protegen importando `.github/rulesets/main.json` y
-  `.github/rulesets/develop.json` en *Settings → Rules → Rulesets → Import a ruleset*. Exigen PR, los
-  checks de la tabla de arriba, y no permiten borrar la rama ni forzar pushes. `main` solo acepta
-  merge commit y `develop` solo squash.
-- **Settings → General:** rama por defecto `develop`; permitir merge commits y squash (no rebase);
-  activar *Automatically delete head branches*.
-- **Secrets** (*Settings → Secrets and variables → Actions*): `DOCKER_USERNAME` y `DOCKER_TOKEN`
-  (token de acceso de Docker Hub con permiso de escritura).
+Las dos comparten base de datos, eventos y rutas. **Un cambio en los eventos, las rutas o la base va a las dos**, y las dos
+deben pasar las mismas pruebas de [`contract/`](contract/README.md).
