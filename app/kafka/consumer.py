@@ -13,7 +13,7 @@ import ssl
 from datetime import datetime, timezone
 from typing import Any
 
-from aiokafka import AIOKafkaConsumer
+from aiokafka import AIOKafkaConsumer, TopicPartition
 
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -23,6 +23,7 @@ from app.services.payments import start_ticket_checkout
 logger = logging.getLogger(__name__)
 
 _RESTART_DELAY = 10
+_RETRY_DELAY = 5
 
 
 def _readable(raw: bytes | None) -> Any:
@@ -95,6 +96,15 @@ _HANDLERS: dict = {
 }
 
 
+async def _process(msg) -> None:
+    try:
+        # Se decodifica aquí: un mensaje que no es JSON se aparta, no tumba el consumidor.
+        await _HANDLERS[msg.topic](json.loads(msg.value))
+    except Exception as exc:
+        logger.error("Error procesando %s: %s", msg.topic, exc)
+        _send_to_dlq(msg.topic, msg.value, exc)
+
+
 async def _run_consumer() -> None:
     ssl_context = ssl.create_default_context()
     consumer = AIOKafkaConsumer(
@@ -106,23 +116,28 @@ async def _run_consumer() -> None:
         sasl_plain_password=settings.KAFKA_API_SECRET,
         ssl_context=ssl_context,
         group_id=settings.KAFKA_GROUP_ID,
+        retry_backoff_ms=1000,  # con Kafka caído, un intento por segundo y no cientos
         auto_offset_reset="latest",
         enable_auto_commit=False,
     )
 
     await consumer.start()
+    # Fija el punto de partida: sin él, un reinicio antes del primer mensaje se saltaría lo que llegó entretanto.
+    for partition in consumer.assignment():
+        await consumer.position(partition)
+    await consumer.commit()
     logger.info("Payment consumer iniciado | topics=%s", list(_HANDLERS.keys()))
 
     try:
         async for msg in consumer:
-            handler = _HANDLERS.get(msg.topic)
-            if handler:
-                try:
-                    # Se decodifica aquí: un mensaje que no es JSON se aparta, no tumba el consumidor.
-                    await handler(json.loads(msg.value))
-                except Exception as exc:
-                    logger.error("Error procesando %s: %s", msg.topic, exc)
-                    _send_to_dlq(msg.topic, msg.value, exc)
+            try:
+                await _process(msg)
+            except Exception as exc:
+                # La base no responde: el mensaje no se puede ni apartar. Se vuelve a leer.
+                logger.error("Se reintenta %s en %ds: %s", msg.topic, _RETRY_DELAY, exc)
+                await asyncio.sleep(_RETRY_DELAY)
+                consumer.seek(TopicPartition(msg.topic, msg.partition), msg.offset)
+                continue
             await consumer.commit()
     except asyncio.CancelledError:
         raise
