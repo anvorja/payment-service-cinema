@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app.core.config import settings  # noqa: E402
 from app.core.database import Base    # noqa: E402
+import app.models.outbox               # noqa: E402,F401 — registra la tabla payment_outbox
 import app.models.payment              # noqa: E402,F401 — registra la tabla payments
 
 config = context.config

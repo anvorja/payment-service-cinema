@@ -11,12 +11,13 @@ import json
 import logging
 import ssl
 from datetime import datetime, timezone
+from typing import Any
 
 from aiokafka import AIOKafkaConsumer
 
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.kafka.producer import publish_event
+from app.kafka.producer import enqueue, notify
 from app.services.payments import start_ticket_checkout
 
 logger = logging.getLogger(__name__)
@@ -24,19 +25,29 @@ logger = logging.getLogger(__name__)
 _RESTART_DELAY = 10
 
 
-async def _send_to_dlq(topic: str, payload: dict, error: Exception) -> None:
-    """Publica el mensaje fallido en el topic DLQ correspondiente antes de commitear el offset."""
-    dlq_topic = f"{topic}.dlq"
+def _readable(raw: bytes | None) -> Any:
     try:
-        await publish_event(dlq_topic, {
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None if raw is None else raw.decode("utf-8", errors="replace")
+
+
+def _send_to_dlq(topic: str, raw: bytes | None, error: Exception) -> None:
+    """
+    Aparta el mensaje fallido en <topic>.dlq antes de confirmar el offset. Si
+    tampoco se puede guardar (base caída), lanza: el mensaje se vuelve a leer.
+    """
+    dlq_topic = f"{topic}.dlq"
+    with SessionLocal() as db:
+        enqueue(db, dlq_topic, {
             "original_topic": topic,
-            "original_payload": payload,
-            "error": str(error),
+            "original_payload": _readable(raw),
+            "error": str(error) or type(error).__name__,
             "failed_at": datetime.now(timezone.utc).isoformat(),
         })
-        logger.warning("Mensaje enviado al DLQ | dlq_topic=%s", dlq_topic)
-    except Exception as dlq_exc:
-        logger.error("No se pudo publicar al DLQ | dlq_topic=%s | error=%s", dlq_topic, dlq_exc)
+        db.commit()
+    notify()
+    logger.warning("Mensaje apartado en la cola de errores | dlq_topic=%s", dlq_topic)
 
 
 def _parse_expires_at(value: str) -> datetime:
@@ -55,16 +66,19 @@ async def _handle_payment_initiated(payload: dict) -> None:
     if flow != "wompi":
         # Flujos retirados (card/pse con datos de tarjeta en el evento).
         logger.error("payment.initiated con flujo no soportado: '%s' | order_id=%s", flow, context.get("order_id"))
-        await publish_event("payment.failed", {
-            "order_id": context.get("order_id"),
-            "user_id": context.get("user_id"),
-            "user_email": context.get("user_email"),
-            "movie_id": context.get("movie_id"),
-            "quantity": context.get("quantity"),
-            "total_amount": context.get("total_amount"),
-            "failure_reason": "Medio de pago no soportado. Intenta de nuevo.",
-            "transaction_id": None,
-        })
+        with SessionLocal() as db:
+            enqueue(db, "payment.failed", {
+                "order_id": context.get("order_id"),
+                "user_id": context.get("user_id"),
+                "user_email": context.get("user_email"),
+                "movie_id": context.get("movie_id"),
+                "quantity": context.get("quantity"),
+                "total_amount": context.get("total_amount"),
+                "failure_reason": "Medio de pago no soportado. Intenta de nuevo.",
+                "transaction_id": None,
+            })
+            db.commit()
+        notify()
         return
 
     with SessionLocal() as db:
@@ -94,7 +108,6 @@ async def _run_consumer() -> None:
         group_id=settings.KAFKA_GROUP_ID,
         auto_offset_reset="latest",
         enable_auto_commit=False,
-        value_deserializer=lambda v: json.loads(v.decode("utf-8")),
     )
 
     await consumer.start()
@@ -105,10 +118,11 @@ async def _run_consumer() -> None:
             handler = _HANDLERS.get(msg.topic)
             if handler:
                 try:
-                    await handler(msg.value)
+                    # Se decodifica aquí: un mensaje que no es JSON se aparta, no tumba el consumidor.
+                    await handler(json.loads(msg.value))
                 except Exception as exc:
                     logger.error("Error procesando %s: %s", msg.topic, exc)
-                    await _send_to_dlq(msg.topic, msg.value, exc)
+                    _send_to_dlq(msg.topic, msg.value, exc)
             await consumer.commit()
     except asyncio.CancelledError:
         raise

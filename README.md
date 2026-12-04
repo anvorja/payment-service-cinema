@@ -144,6 +144,14 @@ pytest                                   # dominio y gateway de Wompi
 uvicorn app.main:app --reload --port 8003
 ```
 
+## Eventos que no se pierden (outbox)
+
+El resultado de un pago y su evento se guardan en la misma transacción (tabla `payment_outbox`). Un proceso aparte
+los publica en Kafka y reintenta hasta lograrlo. Un evento puede llegar repetido, pero no perderse: booking y
+catalog ya ignoran los repetidos. Antes de desplegar hay que aplicar la migración `0002_outbox`.
+
+Las pruebas de `contract/` comprueban este flujo completo: ver [`contract/README.md`](contract/README.md).
+
 ## Pruebas en sandbox
 
 Tarjetas de Wompi: `4242 4242 4242 4242` aprobada, `4111 1111 1111 1111`

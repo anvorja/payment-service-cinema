@@ -17,7 +17,7 @@ from app.core.config import settings  # noqa: E402
 from app.core.database import SessionLocal  # noqa: E402
 from app.core.migrations import migrate_to_head  # noqa: E402
 from app.kafka.consumer import start_consumer  # noqa: E402
-from app.kafka.producer import start_producer, stop_producer  # noqa: E402
+from app.kafka.producer import run_outbox  # noqa: E402
 from app.services.payments import reconcile  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -43,17 +43,16 @@ async def lifespan(_app: FastAPI):
     global _reconciler_task
     if settings.MIGRATE_ON_START:
         await asyncio.to_thread(migrate_to_head)
-    await start_producer()
+    outbox_task = asyncio.create_task(run_outbox())
     consumer_task = asyncio.create_task(start_consumer())
     _reconciler_task = asyncio.create_task(_run_reconciler())
     yield
-    for task in (consumer_task, _reconciler_task):
+    for task in (consumer_task, _reconciler_task, outbox_task):
         task.cancel()
         try:
             await task
         except asyncio.CancelledError:
             pass
-    await stop_producer()
 
 
 app = FastAPI(title="Payment Service", lifespan=lifespan)
