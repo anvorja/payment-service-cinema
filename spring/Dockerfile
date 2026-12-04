@@ -6,7 +6,8 @@ COPY src ./src
 RUN mvn -q -B package
 
 FROM eclipse-temurin:21-jre-alpine
-WORKDIR /app
+# No es /app: en desarrollo, Compose monta ahí el código de Python.
+WORKDIR /opt/payment
 COPY --from=build /src/target/app.jar app.jar
 RUN adduser -D appuser
 USER appuser
