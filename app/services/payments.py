@@ -20,7 +20,7 @@ from app.domain.payments import (
     to_cents,
 )
 from app.gateways.wompi import GatewayUnavailable, WompiGateway, WompiSettings
-from app.kafka.producer import publish_event
+from app.kafka.producer import enqueue, notify
 from app.models.payment import Payment
 
 logger = logging.getLogger(__name__)
@@ -132,10 +132,11 @@ _FAILURE_REASONS = {
 }
 
 
-async def _publish_ticket_result(payment: Payment) -> None:
+def _enqueue_ticket_result(db: Session, payment: Payment) -> None:
     context = dict(payment.order_context or {})
     if payment.status == "approved":
-        await publish_event(
+        enqueue(
+            db,
             "payment.success",
             {
                 **context,
@@ -146,7 +147,8 @@ async def _publish_ticket_result(payment: Payment) -> None:
             },
         )
         return
-    await publish_event(
+    enqueue(
+        db,
         "payment.failed",
         {
             "order_id": context.get("order_id"),
@@ -190,11 +192,12 @@ async def apply_outcome(db: Session, outcome: Outcome) -> Payment | None:
             outcome.amount_in_cents, outcome.currency,
         )
     payment.status = new_status
-    db.commit()
-    logger.info("Pago %s | ref=%s | txn=%s", new_status, payment.reference, payment.transaction_id)
-
+    # El resultado y su evento se guardan juntos: si Kafka está caído, no se pierde.
     if payment.kind == KIND_TICKETS and is_final(new_status):
-        await _publish_ticket_result(payment)
+        _enqueue_ticket_result(db, payment)
+    db.commit()
+    notify()
+    logger.info("Pago %s | ref=%s | txn=%s", new_status, payment.reference, payment.transaction_id)
     return payment
 
 
