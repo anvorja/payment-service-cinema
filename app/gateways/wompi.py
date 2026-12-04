@@ -148,6 +148,9 @@ class WompiGateway:
         res = await self._request("POST", f"/transactions/{quote(transaction_id, safe='')}/void")
         if res.is_success:
             return VoidResult(ok=True)
+        if res.is_server_error:
+            # Fallo pasajero: se puede reintentar. Solo un rechazo obliga a devolver a mano.
+            raise GatewayUnavailable(f"Wompi respondió {res.status_code}")
         try:
             error = res.json().get("error", {})
             reason = error.get("reason") or error.get("messages") or error.get("type")
