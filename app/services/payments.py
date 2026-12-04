@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -261,7 +261,10 @@ async def refund_order(db: Session, order_id: int) -> RefundResult:
     transacciones con tarjeta; para otros medios (PSE, Nequi…) queda marcado
     para devolverlo desde el panel de Wompi. Idempotente.
     """
-    payment = _locked(db, select(Payment).where(Payment.order_id == order_id))
+    # No se bloquea el pago: mientras se espera a Wompi, otra petición que lo necesitara detendría todo el servicio.
+    if not db.scalar(text("SELECT pg_try_advisory_xact_lock(72003, :order_id)"), {"order_id": order_id}):
+        raise GatewayUnavailable("Ya se está devolviendo este pago.")
+    payment = db.scalar(select(Payment).where(Payment.order_id == order_id))
     if payment is None or payment.status != "approved":
         db.rollback()
         return RefundResult(
