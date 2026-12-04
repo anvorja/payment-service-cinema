@@ -17,6 +17,10 @@ import org.springframework.util.backoff.FixedBackOff;
 @Configuration
 @EnableKafka
 public class ConsumerConfiguration {
+    /** Un nodo que muere sin avisar no contesta nunca. */
+    private static final int DEAD_NODE_MS = 15_000;
+    private static final int NEW_TOPICS_MS = 30_000;
+
     private static final long RETRY_MS = 5_000;
 
     @Bean
@@ -26,6 +30,8 @@ public class ConsumerConfiguration {
         config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         config.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "latest");
+        config.put(ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG, DEAD_NODE_MS);
+        config.put(ConsumerConfig.METADATA_MAX_AGE_CONFIG, NEW_TOPICS_MS);
         // La misma estrategia que la versión en Python: comparten grupo al cambiar de una a otra.
         config.put(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG, RoundRobinAssignor.class.getName());
         final var factory = new ConcurrentKafkaListenerContainerFactory<String, String>();

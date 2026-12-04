@@ -2,6 +2,8 @@
 server:
   port: 8003
   shutdown: graceful
+  # Más que los 60-90 s del balanceador: si no, reutiliza conexiones ya cerradas y responde 502.
+  tomcat.keep-alive-timeout: 120s
 spring:
   application.name: payment-service
   threads.virtual.enabled: true
