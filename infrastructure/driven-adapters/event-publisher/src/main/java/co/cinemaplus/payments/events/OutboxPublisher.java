@@ -2,8 +2,10 @@ package co.cinemaplus.payments.events;
 
 import co.cinemaplus.payments.events.Outbox.OutboxEvent;
 import co.cinemaplus.payments.kafka.KafkaConnection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -19,7 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class OutboxPublisher implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
-    private static final int BATCH = 50;
+    private static final String NOT_PUBLISHED = "No se pudo publicar en Kafka, se reintenta: {}";
+    private static final int BATCH = 500;
     private static final long POLL_SECONDS = 3;
     private static final long SEND_SECONDS = 15;
 
@@ -84,21 +87,35 @@ public class OutboxPublisher implements SmartLifecycle {
 
     private int publishPending() {
         final List<OutboxEvent> events = outbox.lock() ? outbox.next(BATCH) : List.of();
+        final List<Future<?>> sending = send(events);
         int sent = 0;
-        while (sent < events.size() && publish(events.get(sent))) {
+        while (sent < sending.size() && isConfirmed(events.get(sent), sending.get(sent))) {
             sent++;
         }
         return sent;
     }
 
-    private boolean publish(OutboxEvent event) {
+    /** Los envía en orden, sin esperar la confirmación de uno para mandar el siguiente. */
+    private List<Future<?>> send(List<OutboxEvent> events) {
+        final List<Future<?>> sending = new ArrayList<>();
         try {
-            kafka.send(event.topic(), event.payload()).get(SEND_SECONDS, TimeUnit.SECONDS);
+            for (final OutboxEvent event : events) {
+                sending.add(kafka.send(event.topic(), event.payload()));
+            }
+        } catch (KafkaException e) {
+            log.error(NOT_PUBLISHED, e.toString());
+        }
+        return sending;
+    }
+
+    private boolean isConfirmed(OutboxEvent event, Future<?> sending) {
+        try {
+            sending.get(SEND_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
-        } catch (ExecutionException | TimeoutException | KafkaException e) {
-            log.error("No se pudo publicar en Kafka, se reintenta: {}", e.toString());
+        } catch (ExecutionException | TimeoutException e) {
+            log.error(NOT_PUBLISHED, e.toString());
             return false;
         }
         outbox.markPublished(event);
