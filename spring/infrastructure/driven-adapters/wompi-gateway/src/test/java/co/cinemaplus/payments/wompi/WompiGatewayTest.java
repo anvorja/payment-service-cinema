@@ -101,6 +101,9 @@ class WompiGatewayTest {
         status = 422;
         response = "{\"error\":{\"reason\":\"muy tarde\"}}";
         assertThat(gateway.voidTransaction("tx")).get().asString().contains("422", "muy tarde");
+
+        status = 503;
+        assertThatThrownBy(() -> gateway.voidTransaction("tx")).isInstanceOf(GatewayUnavailableException.class);
     }
 
     @Test

@@ -20,6 +20,7 @@ public class WompiClient {
     private static final Logger log = LoggerFactory.getLogger(WompiClient.class);
     private static final int NOT_FOUND = 404;
     private static final int FIRST_ERROR = 400;
+    private static final int FIRST_SERVER_ERROR = 500;
 
     private final WompiSettings settings;
     private final JsonMapper json;
@@ -47,6 +48,10 @@ public class WompiClient {
         final HttpResponse<String> response = send("POST", path);
         if (response.statusCode() < FIRST_ERROR) {
             return Optional.empty();
+        }
+        if (response.statusCode() >= FIRST_SERVER_ERROR) {
+            // Fallo pasajero: se puede reintentar. Solo un rechazo obliga a devolver a mano.
+            throw unavailable("respondió " + response.statusCode());
         }
         final String reason = body(response).map(body -> body.path("error")).map(WompiClient::reason).orElse("sin detalle");
         return Optional.of("Wompi respondió %d: %s".formatted(response.statusCode(), reason));
