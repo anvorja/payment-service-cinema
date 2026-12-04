@@ -68,6 +68,14 @@ def checkout_url_for(payment: Payment) -> str:
     )
 
 
+def _locked(db: Session, query) -> Payment | None:
+    """
+    Bloquea la fila y la vuelve a leer. Sin populate_existing, si el pago ya
+    estaba cargado en la sesión se decidiría con su estado anterior al bloqueo.
+    """
+    return db.scalar(query.with_for_update().execution_options(populate_existing=True))
+
+
 # ── Crear cobros ──────────────────────────────────────────────────────────────
 
 def start_ticket_checkout(db: Session, order_context: dict[str, Any], amount: float, expires_at: datetime) -> Payment:
@@ -170,7 +178,7 @@ async def apply_outcome(db: Session, outcome: Outcome) -> Payment | None:
     Wompi y por el reconciliador: el bloqueo de fila y la regla "un pago solo
     avanza una vez" hacen que solo uno de ellos publique el resultado.
     """
-    payment = db.scalar(select(Payment).where(Payment.reference == outcome.reference).with_for_update())
+    payment = _locked(db, select(Payment).where(Payment.reference == outcome.reference))
     if payment is None:
         # Otra app del mismo comercio de Wompi (p. ej. api-drinks): no es nuestro.
         db.rollback()
@@ -253,7 +261,7 @@ async def refund_order(db: Session, order_id: int) -> RefundResult:
     transacciones con tarjeta; para otros medios (PSE, Nequi…) queda marcado
     para devolverlo desde el panel de Wompi. Idempotente.
     """
-    payment = db.scalar(select(Payment).where(Payment.order_id == order_id).with_for_update())
+    payment = _locked(db, select(Payment).where(Payment.order_id == order_id))
     if payment is None or payment.status != "approved":
         db.rollback()
         return RefundResult(
