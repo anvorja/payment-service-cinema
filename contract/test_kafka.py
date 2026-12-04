@@ -56,6 +56,14 @@ def test_k5_varias_confirmaciones_a_la_vez_publican_un_solo_evento(bus, wompi, p
     assert len(bus.events("payment.success", pending["order_id"])) == 1
 
 
+def test_k5_el_webhook_llega_mientras_el_reconciliador_consulta(bus, wompi, pending):
+    tx = wompi.transaction(pending)
+    wompi.during_lookup[pending["reference"]] = lambda: webhook(wompi.event(tx))
+    bus.wait("payment.success", pending["order_id"], 30)
+    time.sleep(4)
+    assert len(bus.events("payment.success", pending["order_id"])) == 1
+
+
 def test_k6_rechazado_publica_payment_failed(bus, wompi, pending):
     webhook(wompi.event(wompi.transaction(pending, status="DECLINED")))
     event = bus.wait("payment.failed", pending["order_id"])
