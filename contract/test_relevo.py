@@ -3,7 +3,7 @@ import os
 import subprocess
 
 import pytest
-from harness import compose, healthy, initiated, new_order, payments, until, webhook
+from harness import HERE, compose, healthy, initiated, new_order, payments, until, webhook
 
 PYTHON, JAVA = "payment-service-cinema:contract", "payment-service-cinema:spring"
 
@@ -11,6 +11,9 @@ PYTHON, JAVA = "payment-service-cinema:contract", "payment-service-cinema:spring
 def switch(image: str, between=lambda: None) -> None:
     """Primero se detiene uno y luego arranca el otro: nunca los dos a la vez."""
     compose("stop", "payment")
+    # Al recrear el contenedor se pierden sus registros: se guardan antes.
+    with open(HERE / "relevo.log", "a") as log:
+        log.write(compose("logs", "--no-color", "payment", check=False))
     between()
     os.environ["PAYMENT_IMAGE"] = image
     compose("up", "-d", "--no-deps", "payment")

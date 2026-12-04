@@ -119,10 +119,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - name: Imagen de payment en Java
+        # Se compila aquí, con la caché de Gradle: dentro de Docker se descargaba todo cada vez y Maven lo rechazaba (429).
+        run: |
+          for attempt in 1 2 3; do
+            (cd spring && ./gradlew :app-service:bootJar --console=plain) && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep 45
+          done
+          libs=applications/app-service/build/libs
+          mkdir -p "/tmp/jar/workspace/$libs"
+          cp "spring/$libs/payment-service.jar" "/tmp/jar/workspace/$libs/"
+          docker build --build-context build=/tmp/jar -t payment-service-cinema:spring spring
       - name: Imágenes de payment, booking e inventory
         run: |
           docker build -q -t payment-service-cinema:contract .
-          docker build -q -t payment-service-cinema:spring spring
           for s in booking inventory; do
             git clone -q --depth 1 -b develop "https://github.com/${{ github.repository_owner }}/$s-service-cinema.git" "/tmp/$s"
             docker build -q -t "$s-service-cinema:contract" "/tmp/$s"
@@ -137,7 +153,7 @@ jobs:
         run: PAYMENT_IMAGE=payment-service-cinema:spring pytest -q --ignore=test_relevo.py
       - name: Logs si algo falla
         if: failure()
-        run: tail -n 200 contract/ultima-ejecucion.log
+        run: tail -n 300 contract/*.log
 
   publish:
     name: Publicar imagen
