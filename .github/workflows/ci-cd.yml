@@ -96,6 +96,20 @@ jobs:
           path: image.tar.gz
           retention-days: 1
 
+  java:
+    name: Java (arquitectura, pruebas y cobertura)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - working-directory: spring
+        run: ./gradlew build validateStructure --console=plain
+
   contract:
     name: Contrato (Kafka y HTTP)
     runs-on: ubuntu-latest
