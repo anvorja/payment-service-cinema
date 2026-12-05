@@ -94,6 +94,17 @@ Internas (no pasan por Traefik; `X-Internal-Token`):
 - **Publica** `payment.success` / `payment.failed`, con `payment_reference` y
   `payment_method_type`. Ver `kafka-schemas-cinema`.
 
+**Cada evento se valida antes de procesarlo** contra el schema de su topic (`EventContracts`). Si no lo cumple, va a
+`<topic>.dlq` con el campo que falló, sin el valor recibido. Se ignoran los campos que el schema no conoce y no se
+revisa el formato de los textos, igual que en los servicios en Python. Las copias de `infrastructure/entry-points/payment-consumer/src/main/resources/schemas` vienen de
+`kafka-schemas-cinema`: se actualizan allá con `python copias.py`, no a mano aquí.
+
+Un `payment.initiated` con un `flow` que no se soporta no va a la cola de errores: se responde con `payment.failed`
+para que booking cancele la compra de una vez (K3).
+
+`payment.success` y `payment.failed` llevan el `order_id` como clave: los de una misma compra caen en la misma
+partición y llegan en orden.
+
 ## Variables de entorno
 
 Todas en `.env.example`. Las esenciales:
