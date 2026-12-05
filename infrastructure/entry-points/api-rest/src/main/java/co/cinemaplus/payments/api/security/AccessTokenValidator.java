@@ -31,8 +31,9 @@ public class AccessTokenValidator implements OAuth2TokenValidator<Jwt> {
 
     @Override
     public OAuth2TokenValidatorResult validate(Jwt token) {
-        final Object type = token.getClaims().getOrDefault("type", ACCESS);
-        final boolean valid = ACCESS.equals(type) && token.getSubject() != null && !isRevoked(token.getTokenValue());
+        // Sin tipo no se da por acceso: el refresh dura 7 días y solo sirve en auth-service.
+        final boolean valid = ACCESS.equals(token.getClaimAsString("type")) && token.getSubject() != null
+                && token.getExpiresAt() != null && !isRevoked(token.getTokenValue());
         return valid ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
     }
