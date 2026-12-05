@@ -4,9 +4,10 @@ import hmac
 import logging
 
 from fastapi import Depends, Header, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
 
+from app.core import tokens
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -51,14 +52,11 @@ async def current_user_email(credentials: HTTPAuthorizationCredentials = Depends
     token = credentials.credentials
     if _is_blacklisted(token):
         raise unauthorized
-    try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    # Firma (RS256), emisor, vencimiento y que sea de acceso. En otro hilo: la primera vez pide el JWKS a auth.
+    claims = await run_in_threadpool(tokens.access_claims, token)
+    if claims is None:
         raise unauthorized
-    email = payload.get("sub")
-    if not email or payload.get("type", "access") != "access":
-        raise unauthorized
-    return email
+    return claims["sub"]
 
 
 async def verify_internal_token(x_internal_token: str = Header(None)) -> None:

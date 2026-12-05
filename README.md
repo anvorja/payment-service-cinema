@@ -95,7 +95,7 @@ Todas en `.env.example`. Las esenciales:
 |---|---|
 | `DATABASE_URL` | `cinema_payments` |
 | `MIGRATE_ON_START` | `true`: aplica las migraciones al arrancar (cada una corre una sola vez) |
-| `JWT_SECRET` | El mismo de auth-service |
+| `JWT_JWKS_URL` / `JWT_ISSUER` | Dónde auth-service publica la clave pública con que se validan los tokens (RS256) y el emisor que se exige |
 | `INTERNAL_SERVICE_TOKEN` | El mismo de booking-service |
 | `CORS_ORIGINS` | Orígenes del frontend, separados por coma |
 | `WOMPI_PUBLIC_KEY`, `WOMPI_PRIVATE_KEY`, `WOMPI_INTEGRITY_SECRET`, `WOMPI_EVENTS_SECRET` | Llaves del comercio (Wompi → Desarrolladores). Sandbox: `pub_test_`, `prv_test_`, `test_integrity_`, `test_events_` |

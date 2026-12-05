@@ -19,7 +19,6 @@ permissions:
 # Valores falsos: solo permiten cargar la app sin base de datos, Kafka ni servicios externos.
 env:
   DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-  JWT_SECRET: ci-valor-falso
   WOMPI_PUBLIC_KEY: pub_test_ci
   WOMPI_PRIVATE_KEY: prv_test_ci
   WOMPI_INTEGRITY_SECRET: test_integrity_ci
@@ -79,7 +78,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Prueba de humo (la app carga dentro de la imagen, sin red)
-        run: docker run --rm --network none -e DATABASE_URL -e JWT_SECRET -e WOMPI_PUBLIC_KEY -e WOMPI_PRIVATE_KEY -e WOMPI_INTEGRITY_SECRET -e WOMPI_EVENTS_SECRET -e WOMPI_API_URL -e WOMPI_CHECKOUT_URL -e PAYMENTS_REDIRECT_URL --entrypoint python payment-service-cinema:ci -c "import app.main"
+        run: docker run --rm --network none -e DATABASE_URL -e WOMPI_PUBLIC_KEY -e WOMPI_PRIVATE_KEY -e WOMPI_INTEGRITY_SECRET -e WOMPI_EVENTS_SECRET -e WOMPI_API_URL -e WOMPI_CHECKOUT_URL -e PAYMENTS_REDIRECT_URL --entrypoint python payment-service-cinema:ci -c "import app.main"
 
   contract:
     name: Contrato (Kafka y HTTP)
