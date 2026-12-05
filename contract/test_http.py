@@ -85,3 +85,25 @@ def test_reembolso(wompi, pending, method, expected, voids):
 def test_reembolso_sin_cobro_y_sin_permiso(pending):
     assert refund(pending["order_id"]).json()["refund_status"] is None
     assert refund(pending["order_id"], "falso").status_code == 401
+
+
+def test_solo_valen_los_tokens_que_firma_auth(pending):
+    """Con la clave pública del JWKS no se puede firmar uno que pase, ni sirven uno de otra clave, de otro emisor,
+    sin tipo o de refresco."""
+    import time
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from harness import JWT_KEY
+
+    def firmado(clave=JWT_KEY, **cambios):
+        claims = {"sub": "ana@example.com", "type": "access", "iss": "cinemaplus-auth", "exp": int(time.time()) + 600}
+        claims = {k: v for k, v in {**claims, **cambios}.items() if v is not None}
+        return {"Authorization": f"Bearer {jwt.encode(claims, clave, algorithm='RS256', headers={'kid': 'contrato'})}"}
+
+    otra = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    url = f"{PAYMENT}/api/v1/payments/me"
+    assert httpx.get(url, headers=firmado(), timeout=10).status_code != 401
+    for headers in (firmado(clave=otra), firmado(iss="otro"), firmado(type=None), firmado(type="refresh"),
+                    firmado(exp=None)):
+        assert httpx.get(url, headers=headers, timeout=10).status_code == 401

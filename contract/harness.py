@@ -16,13 +16,17 @@ import jwt
 import psycopg
 from confluent_kafka import Consumer, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient, NewTopic
+from cryptography.hazmat.primitives.asymmetric import rsa
 from jsonschema import Draft7Validator
 
 HERE = Path(__file__).parent
 KAFKA = "localhost:39092"
 PAYMENT = "http://localhost:38003"
 BOOKING = "http://localhost:38004"
-JWT_SECRET = "contrato-valor-falso-de-32-caracteres"
+# Hace de auth-service: firma los tokens con una clave RSA nueva en cada corrida y publica la pública en su JWKS.
+JWT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+JWKS = {"keys": [{**json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(JWT_KEY.public_key())),
+                  "kid": "contrato", "alg": "RS256", "use": "sig"}]}
 EVENTS_SECRET = "test_events_ci"
 INTERNAL_TOKEN = "interno-falso"
 TOPICS = [
@@ -76,6 +80,8 @@ class FakeWompi:
 
             def do_GET(self):
                 url = urlparse(self.path)
+                if url.path == "/api/v1/auth/jwks.json":
+                    return self.reply(200, JWKS)
                 if url.path.startswith("/api/v1/movies/"):
                     return self.reply(200, {"id": int(url.path.split("/")[4]), "available_tickets": 50})
                 if url.path.startswith("/api/"):
@@ -223,8 +229,8 @@ def payments(order_id: int) -> list[dict]:
 
 
 def bearer(email: str = "ana@example.com") -> dict:
-    claims = {"sub": email, "type": "access", "exp": int(time.time()) + 600}
-    return {"Authorization": f"Bearer {jwt.encode(claims, JWT_SECRET, algorithm='HS256')}"}
+    claims = {"sub": email, "type": "access", "iss": "cinemaplus-auth", "exp": int(time.time()) + 600}
+    return {"Authorization": f"Bearer {jwt.encode(claims, JWT_KEY, algorithm='RS256', headers={'kid': 'contrato'})}"}
 
 
 def webhook(event: dict, timeout: float = 90, headers: dict[str, str] | None = None) -> httpx.Response:

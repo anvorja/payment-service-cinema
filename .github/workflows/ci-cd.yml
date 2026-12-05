@@ -79,7 +79,7 @@ jobs:
         # Valores falsos: solo permiten arrancar.
         run: |
           docker run -d --name smoke --network none -e DATABASE_URL=postgresql://ci:ci@localhost:5432/ci \
-            -e JWT_SECRET=ci-valor-falso-de-al-menos-32-caracteres -e WOMPI_PUBLIC_KEY=x -e WOMPI_PRIVATE_KEY=x \
+            -e WOMPI_PUBLIC_KEY=x -e WOMPI_PRIVATE_KEY=x \
             -e WOMPI_INTEGRITY_SECRET=x -e WOMPI_EVENTS_SECRET=x -e WOMPI_API_URL=https://x.invalid \
             -e WOMPI_CHECKOUT_URL=https://x.invalid -e PAYMENTS_REDIRECT_URL=https://x.invalid payment-service-cinema:ci
           for _ in $(seq 1 40); do docker exec smoke wget -qO- http://localhost:8003/health && exit 0; sleep 1; done

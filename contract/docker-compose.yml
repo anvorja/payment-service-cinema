@@ -47,7 +47,7 @@ services:
     environment:
       DATABASE_URL: postgresql://ci:ci@postgres:5432/cinema_payments
       MIGRATE_ON_START: "true"
-      JWT_SECRET: &jwt contrato-valor-falso-de-32-caracteres
+      JWT_JWKS_URL: &jwks http://host.docker.internal:38080/api/v1/auth/jwks.json
       INTERNAL_SERVICE_TOKEN: &interno interno-falso
       REDIS_URL: redis://redis:6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -70,7 +70,7 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       DATABASE_URL: postgresql://ci:ci@postgres:5432/cinema_booking
-      JWT_SECRET: *jwt
+      JWT_JWKS_URL: *jwks
       INTERNAL_SERVICE_TOKEN: *interno
       REDIS_URL: redis://redis:6379
       KAFKA_ENABLED: "true"

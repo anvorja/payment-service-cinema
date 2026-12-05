@@ -33,7 +33,8 @@ payments:
     url: ${DATABASE_URL}
     migrate-on-start: ${MIGRATE_ON_START:false}
   api:
-    jwt-secret: ${JWT_SECRET}
+    jwks-uri: ${JWT_JWKS_URL:http://auth-service:8005/api/v1/auth/jwks.json}
+    jwt-issuer: ${JWT_ISSUER:cinemaplus-auth}
     internal-token: ${INTERNAL_SERVICE_TOKEN:}
     cors-origins: ${CORS_ORIGINS:}
     check-revoked-tokens: ${CHECK_REVOKED_TOKENS:true}
