@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS payment_outbox (
     created_at timestamptz NOT NULL DEFAULT now(),
     published_at timestamptz
 );
+-- La traza de quien generó el evento (traceparent): sale como encabezado de Kafka y el consumidor la continúa.
+ALTER TABLE payment_outbox ADD COLUMN IF NOT EXISTS trace_context json;
 CREATE INDEX IF NOT EXISTS ix_payment_outbox_pending ON payment_outbox (id) WHERE published_at IS NULL;
 
 -- Deja la marca de Alembic para poder volver a la versión en Python sobre esta misma base.

@@ -129,3 +129,19 @@ def test_k8_arrancar_sin_kafka_no_pierde_el_evento(bus, wompi, pending):
         compose("up", "-d", "--wait", "kafka")
     bus.wait("payment.success", pending["order_id"], timeout=90)
     _keeps_consuming(bus)
+
+
+def test_k10_lo_que_payment_publica_sigue_la_traza_que_lo_causo(bus, wompi, pending):
+    """Un evento que llega con su traza la continúa en lo que publica; una petición HTTP (el webhook), también."""
+    rechazo, aprobacion = "4bf92f3577b34da6a3ce929d0e0e4736", "0af7651916cd43dd8448eb211c80319c"
+    order = new_order()
+    bus.send("payment.initiated", initiated(order, flow="card"), {"traceparent": f"00-{rechazo}-00f067aa0ba902b7-01"})
+    bus.wait("payment.failed", order)
+    assert rechazo in bus.headers_of("payment.failed", order)[0]["traceparent"]
+
+    response = webhook(wompi.event(wompi.transaction(pending)),
+                       headers={"traceparent": f"00-{aprobacion}-b7ad6b7169203331-01"})
+    assert response.headers["X-Request-Id"] == aprobacion
+    bus.wait("payment.success", pending["order_id"])
+    assert aprobacion in bus.headers_of("payment.success", pending["order_id"])[0]["traceparent"]
+

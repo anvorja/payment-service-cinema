@@ -140,6 +140,7 @@ class Bus:
         self.producer = Producer({"bootstrap.servers": KAFKA})
         self.seen: list[tuple[str, object]] = []
         self.keys: list[bytes | None] = []  # la clave de cada mensaje de seen, en el mismo orden
+        self.headers: list[dict[str, str]] = []  # y sus encabezados
         self.consumer = Consumer({"bootstrap.servers": KAFKA, "group.id": "observador", "enable.auto.commit": False})
         self.consumer.assign([TopicPartition(t, 0, 0) for t in TOPICS])
         self.alive = True
@@ -155,11 +156,12 @@ class Bus:
             except ValueError:
                 payload = msg.value()
             self.keys.append(msg.key())
+            self.headers.append({k: v.decode() for k, v in msg.headers() or []})
             self.seen.append((msg.topic(), payload))
 
-    def send(self, topic: str, payload) -> None:
+    def send(self, topic: str, payload, headers: dict[str, str] | None = None) -> None:
         raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-        self.producer.produce(topic, raw)
+        self.producer.produce(topic, raw, headers=list((headers or {}).items()))
         assert self.producer.flush(20) == 0
 
     def events(self, topic: str, order_id: int) -> list[dict]:
@@ -167,6 +169,10 @@ class Bus:
 
     def keys_of(self, topic: str, order_id: int) -> list[bytes | None]:
         return [k for (t, p), k in zip(list(self.seen), list(self.keys))
+                if t == topic and isinstance(p, dict) and p.get("order_id") == order_id]
+
+    def headers_of(self, topic: str, order_id: int) -> list[dict[str, str]]:
+        return [h for (t, p), h in zip(list(self.seen), list(self.headers))
                 if t == topic and isinstance(p, dict) and p.get("order_id") == order_id]
 
     def wait(self, topic: str, order_id: int, timeout: float = 20) -> dict:
@@ -221,8 +227,8 @@ def bearer(email: str = "ana@example.com") -> dict:
     return {"Authorization": f"Bearer {jwt.encode(claims, JWT_SECRET, algorithm='HS256')}"}
 
 
-def webhook(event: dict, timeout: float = 90) -> httpx.Response:
-    return httpx.post(f"{PAYMENT}/api/v1/payments/webhooks/wompi", json=event, timeout=timeout)
+def webhook(event: dict, timeout: float = 90, headers: dict[str, str] | None = None) -> httpx.Response:
+    return httpx.post(f"{PAYMENT}/api/v1/payments/webhooks/wompi", json=event, timeout=timeout, headers=headers)
 
 
 def healthy(url: str = PAYMENT) -> bool:

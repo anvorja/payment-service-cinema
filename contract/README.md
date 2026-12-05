@@ -5,7 +5,7 @@ sirven igual para la versión en Python y para la de Java. Son las K1–K9 de `P
 
 | Archivo | Qué cubre |
 |---|---|
-| `test_kafka.py` | K1–K8: cobros, duplicados, rechazos, mensajes rotos y Kafka caído |
+| `test_kafka.py` | K1–K8: cobros, duplicados, rechazos, mensajes rotos y Kafka caído; K10: la traza sigue en lo que publica |
 | `test_saga.py` | K9: la compra completa, con booking e inventory reales |
 | `test_http.py` | Rutas que usan la web, booking y Wompi |
 | `test_relevo.py` | Cambio de Python a Java y de vuelta, sin perder compras |
