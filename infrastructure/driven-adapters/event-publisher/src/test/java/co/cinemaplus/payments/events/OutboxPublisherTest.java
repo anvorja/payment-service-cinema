@@ -39,4 +39,10 @@ class OutboxPublisherTest {
             publisher.stop();
         }
     }
+
+    @Test
+    void paymentResults_shouldUseTheirOrderAsKey() {
+        assertThat(OutboxPublisher.keyOf("{\"order_id\": 7, \"transaction_id\": \"tx\"}")).isEqualTo("7");
+        assertThat(OutboxPublisher.keyOf("{\"original_topic\": \"payment.initiated\", \"error\": \"roto\"}")).isNull();
+    }
 }

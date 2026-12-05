@@ -42,6 +42,7 @@ def test_k4_aprobado_publica_payment_success_con_todo_el_contexto(bus, wompi, pe
     assert event["transaction_id"] == tx["id"]
     assert event["payment_reference"] == pending["reference"]
     assert (event["payment_method_type"], event["payment_last_four"]) == ("CARD", "4242")
+    assert bus.keys_of("payment.success", pending["order_id"]) == [str(pending["order_id"]).encode()]  # orden por compra
 
 
 def test_k5_varias_confirmaciones_a_la_vez_publican_un_solo_evento(bus, wompi, pending):
@@ -90,6 +91,16 @@ def test_k7_mensaje_incompleto_va_a_la_cola_de_errores(bus):
     until(lambda: [p for t, p in bus.seen if t == "payment.initiated.dlq" and p["original_payload"] == broken],
           20, "mensaje en payment.initiated.dlq")
     _keeps_consuming(bus)
+
+
+def test_k7_evento_que_no_cumple_su_schema_se_aparta_sin_cobrar(bus):
+    order = new_order()
+    free = {**initiated(order), "amount": 0}
+    bus.send("payment.initiated", free)
+    [aside] = until(lambda: [p for t, p in bus.seen if t == "payment.initiated.dlq" and p["original_payload"] == free],
+                    20, "mensaje en payment.initiated.dlq")
+    assert "amount" in aside["error"]
+    assert payments(order) == []
 
 
 def test_k7_mensaje_que_no_es_json_no_atasca_el_consumidor(bus):

@@ -139,6 +139,7 @@ class Bus:
             future.result(20)
         self.producer = Producer({"bootstrap.servers": KAFKA})
         self.seen: list[tuple[str, object]] = []
+        self.keys: list[bytes | None] = []  # la clave de cada mensaje de seen, en el mismo orden
         self.consumer = Consumer({"bootstrap.servers": KAFKA, "group.id": "observador", "enable.auto.commit": False})
         self.consumer.assign([TopicPartition(t, 0, 0) for t in TOPICS])
         self.alive = True
@@ -150,9 +151,11 @@ class Bus:
             if msg is None or msg.error():
                 continue
             try:
-                self.seen.append((msg.topic(), json.loads(msg.value())))
+                payload = json.loads(msg.value())
             except ValueError:
-                self.seen.append((msg.topic(), msg.value()))
+                payload = msg.value()
+            self.keys.append(msg.key())
+            self.seen.append((msg.topic(), payload))
 
     def send(self, topic: str, payload) -> None:
         raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
@@ -161,6 +164,10 @@ class Bus:
 
     def events(self, topic: str, order_id: int) -> list[dict]:
         return [p for t, p in list(self.seen) if t == topic and isinstance(p, dict) and p.get("order_id") == order_id]
+
+    def keys_of(self, topic: str, order_id: int) -> list[bytes | None]:
+        return [k for (t, p), k in zip(list(self.seen), list(self.keys))
+                if t == topic and isinstance(p, dict) and p.get("order_id") == order_id]
 
     def wait(self, topic: str, order_id: int, timeout: float = 20) -> dict:
         event = until(lambda: self.events(topic, order_id), timeout, f"{topic} de la orden {order_id}")[0]
