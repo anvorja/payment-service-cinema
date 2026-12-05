@@ -12,10 +12,10 @@ class Settings(BaseSettings):
     # varias réplicas no migran a la vez). Ver README, "Migraciones".
     MIGRATE_ON_START: bool = False
 
-    # JWT emitido por auth-service (mismo secreto) — identifica a quien consulta
-    # su historial, verifica un pago o paga una recarga.
-    JWT_SECRET: str = Field(min_length=1)
-    JWT_ALGORITHM: str = "HS256"
+    # Los tokens los firma auth-service con RS256; aquí se validan con su clave pública (app/core/tokens.py).
+    # Identifican a quien consulta su historial, verifica un pago o paga una recarga.
+    JWT_JWKS_URL: str = "http://auth-service:8005/api/v1/auth/jwks.json"
+    JWT_ISSUER: str = "cinemaplus-auth"
     # Redis compartido con auth-service: blacklist de tokens tras logout.
     REDIS_URL: str = ""
 
