@@ -64,6 +64,8 @@ class FakeWompi:
         self.voided: list[str] = []
         # Lo que pasa mientras payment consulta una referencia: {referencia: función}.
         self.during_lookup: dict = {}
+        # La próxima anulación se hace, pero la respuesta no llega (se corta la conexión).
+        self.lose_next_void = False
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -98,7 +100,17 @@ class FakeWompi:
             def do_POST(self):
                 tx = self.path.split("/")[-2]
                 fake.voided.append(tx)
-                self.reply(201, {"data": {"status": "APPROVED"}})
+                found = fake.transactions.get(tx)
+                if found and found["status"] == "VOIDED":  # como Wompi: una transacción anulada no se anula otra vez
+                    return self.reply(422, {"error": {"type": "INPUT_VALIDATION_ERROR",
+                                                      "reason": "La transacción ya está anulada"}})
+                if found:
+                    found["status"] = "VOIDED"
+                if fake.lose_next_void:
+                    fake.lose_next_void = False
+                    self.close_connection = True
+                    return
+                self.reply(201, {"data": {"status": "VOIDED"}})
 
         self.server = ThreadingHTTPServer(("0.0.0.0", 38080), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()

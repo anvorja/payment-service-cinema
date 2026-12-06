@@ -283,10 +283,21 @@ async def refund_order(db: Session, order_id: int) -> RefundResult:
         except GatewayUnavailable as exc:
             db.rollback()
             raise exc
-        if voided.ok:
+        already = False
+        if not voided.ok:
+            # Si una anulación anterior se hizo pero su respuesta no llegó, Wompi rechaza esta («ya está anulada»).
+            # Antes de pedir que se devuelva a mano se consulta: devolverla desde el panel la devolvería dos veces.
+            try:
+                found = await gateway().fetch_transaction(payment.transaction_id)
+            except GatewayUnavailable as exc:
+                db.rollback()
+                raise exc
+            already = found is not None and found.status == "voided"
+        if voided.ok or already:
             payment.status = "voided"
             payment.refund_status = REFUND_VOIDED
-            payment.refund_detail = "Wompi anuló la transacción con tarjeta."
+            payment.refund_detail = ("Wompi ya había anulado la transacción con tarjeta." if already
+                                     else "Wompi anuló la transacción con tarjeta.")
         else:
             payment.refund_status = REFUND_MANUAL_REQUIRED
             payment.refund_detail = f"No se pudo anular por API ({voided.reason}). Devolver desde el panel de Wompi."[:255]

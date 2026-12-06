@@ -54,6 +54,7 @@ misma página de resultado que las boletas.
 | Cómo se pagó | Qué pasa | `refund_status` |
 |---|---|---|
 | Tarjeta (`CARD`) | Wompi anula la transacción (`POST /transactions/{id}/void`, llave privada) | `voided` |
+| Wompi rechaza la anulación, pero la transacción ya está anulada | Una anulación anterior se hizo y su respuesta se perdió: el dinero ya volvió | `voided` |
 | Otro medio (PSE, Nequi…) o Wompi rechaza la anulación | Wompi no lo devuelve por API: queda marcado para devolverlo desde el panel de Wompi | `manual_required` |
 | Nunca se cobró | Nada que devolver | `null` |
 
