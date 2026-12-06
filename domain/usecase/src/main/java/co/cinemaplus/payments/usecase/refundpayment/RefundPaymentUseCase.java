@@ -12,6 +12,10 @@ import java.util.Optional;
 /**
  * Devuelve el dinero de una compra cancelada. La pasarela solo anula cobros con tarjeta; el resto se devuelve
  * desde su panel. Pedirlo otra vez no devuelve el dinero dos veces.
+ *
+ * <p>Si la pasarela anuló pero su respuesta no llegó, aquí no quedó nada guardado y el siguiente intento recibe un
+ * rechazo («ya está anulada»). Antes de pedir que se devuelva a mano se consulta la transacción: si ya está anulada,
+ * el dinero ya volvió, y devolverlo desde el panel lo devolvería dos veces.
  */
 public class RefundPaymentUseCase {
     private static final String BY_HAND = "Devolver desde el panel de Wompi.";
@@ -48,8 +52,16 @@ public class RefundPaymentUseCase {
             return byHand("Wompi no anula pagos %s por API. ".formatted(transaction.methodType()));
         }
         return gateway.voidTransaction(transaction.id())
-                .map(reason -> byHand("No se pudo anular por API (%s). ".formatted(reason)))
+                .map(reason -> alreadyVoided(transaction)
+                        ? new Refund(Refund.Status.VOIDED, "Wompi ya había anulado la transacción con tarjeta.")
+                        : byHand("No se pudo anular por API (%s). ".formatted(reason)))
                 .orElseGet(() -> new Refund(Refund.Status.VOIDED, "Wompi anuló la transacción con tarjeta."));
+    }
+
+    /** Si la pasarela no responde, el resultado sigue sin conocerse: la excepción deja el reembolso para otro intento. */
+    private boolean alreadyVoided(Transaction transaction) {
+        return gateway.findTransaction(transaction.id())
+                .filter(found -> found.status() == PaymentStatus.VOIDED).isPresent();
     }
 
     private static Refund byHand(String reason) {

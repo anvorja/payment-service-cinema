@@ -82,6 +82,18 @@ def test_reembolso(wompi, pending, method, expected, voids):
     assert wompi.voided.count(tx["id"]) == voids
 
 
+def test_reembolso_anulado_cuya_respuesta_se_pierde(wompi, pending):
+    """Wompi anula pero su respuesta no llega: el siguiente intento ve que ya está anulada y no pide devolverla a mano
+    (devolverla desde el panel la devolvería dos veces)."""
+    tx = wompi.transaction(pending)
+    webhook(wompi.event(tx))
+    wompi.lose_next_void = True
+    assert refund(pending["order_id"]).status_code == 503  # resultado desconocido: se deja para otro intento
+    body = refund(pending["order_id"]).json()
+    assert body["refund_status"] == "voided", body
+    assert wompi.voided.count(tx["id"]) == 2 and wompi.transactions[tx["id"]]["status"] == "VOIDED"
+
+
 def test_reembolso_sin_cobro_y_sin_permiso(pending):
     assert refund(pending["order_id"]).json()["refund_status"] is None
     assert refund(pending["order_id"], "falso").status_code == 401
