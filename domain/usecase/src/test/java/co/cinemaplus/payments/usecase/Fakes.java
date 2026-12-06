@@ -1,5 +1,6 @@
 package co.cinemaplus.payments.usecase;
 
+import co.cinemaplus.payments.model.exceptions.GatewayUnavailableException;
 import co.cinemaplus.payments.model.payment.Payment;
 import co.cinemaplus.payments.model.payment.PaymentStatus;
 import co.cinemaplus.payments.model.payment.TransactionOutcome;
@@ -21,6 +22,8 @@ class Fakes implements PaymentRepository, PaymentGateway, PaymentEvents, UnitOfW
     final List<String> lookups = new ArrayList<>();
     TransactionOutcome remote;
     String refusal;
+    /** La pasarela no responde a las consultas. */
+    boolean down;
 
     @Override
     public boolean add(Payment payment) {
@@ -70,6 +73,9 @@ class Fakes implements PaymentRepository, PaymentGateway, PaymentEvents, UnitOfW
     @Override
     public Optional<TransactionOutcome> findTransaction(String transactionId) {
         lookups.add(transactionId);
+        if (down) {
+            throw new GatewayUnavailableException();
+        }
         return Optional.ofNullable(remote);
     }
 

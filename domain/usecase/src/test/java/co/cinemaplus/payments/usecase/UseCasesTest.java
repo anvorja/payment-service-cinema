@@ -3,6 +3,7 @@ package co.cinemaplus.payments.usecase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import co.cinemaplus.payments.model.exceptions.GatewayUnavailableException;
 import co.cinemaplus.payments.model.exceptions.InvalidRechargeException;
 import co.cinemaplus.payments.model.exceptions.PaymentNotFoundException;
 import co.cinemaplus.payments.model.payment.Buyer;
@@ -159,6 +160,29 @@ class UseCasesTest {
 
         assertThat(result.status()).isEqualTo(Refund.Status.MANUAL_REQUIRED);
         assertThat(result.detail()).hasSize(255);
+    }
+
+    @Test
+    void whenTheVoidWasDoneButItsAnswerGotLost_shouldNotAskForAManualRefund() {
+        final Payment payment = approved("CARD");
+        fakes.refusal = "Wompi respondió 422: la transacción ya está anulada";
+        fakes.remote = outcome(payment, PaymentStatus.VOIDED, "CARD");
+
+        final Payment refunded = refund.refund(1).orElseThrow();
+
+        assertThat(refunded.refund().status()).isEqualTo(Refund.Status.VOIDED);
+        assertThat(refunded.status()).isEqualTo(PaymentStatus.VOIDED);
+        assertThat(fakes.lookups).containsExactly("tx-1");
+    }
+
+    @Test
+    void whenTheGatewayRefusesAndCannotBeAsked_shouldKeepTheRefundPending() {
+        approved("CARD");
+        fakes.refusal = "Wompi respondió 422";
+        fakes.down = true;
+
+        assertThatThrownBy(() -> refund.refund(1)).isInstanceOf(GatewayUnavailableException.class);
+        assertThat(fakes.payments.getFirst().refund()).isNull();
     }
 
     @Test

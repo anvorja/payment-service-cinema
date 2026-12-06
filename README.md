@@ -61,6 +61,7 @@ misma página de resultado que las boletas.
 | Cómo se pagó | Qué pasa | `refund_status` |
 |---|---|---|
 | Tarjeta (`CARD`) | Wompi anula la transacción (`POST /transactions/{id}/void`, llave privada) | `voided` |
+| Wompi rechaza la anulación, pero la transacción ya está anulada | Una anulación anterior se hizo y su respuesta se perdió: el dinero ya volvió | `voided` |
 | Otro medio (PSE, Nequi…) o Wompi rechaza la anulación | Wompi no lo devuelve por API: queda marcado para devolverlo desde el panel de Wompi | `manual_required` |
 | Nunca se cobró | Nada que devolver | `null` |
 
@@ -146,6 +147,12 @@ En **producción** cambian también las llaves `WOMPI_*` (las de producción), `
 ## Base de datos
 
 Con `MIGRATE_ON_START=true` crea lo que falte al arrancar. En una base que ya usó la versión en Python no cambia nada.
+
+Hacia PostgreSQL hay límites por defecto (5 s para conectar, 15 s por consulta, 10 s para obtener una conexión del
+pool); los que traiga `DATABASE_URL` ganan.
+
+Los 401 y 403 llevan el mismo cuerpo de error que el resto (`code` y `detail`); si auth no entrega sus claves públicas
+(caído al arrancar), la petición recibe 503, no 500.
 
 ## Trazas
 
