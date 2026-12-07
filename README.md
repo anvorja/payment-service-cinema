@@ -152,7 +152,8 @@ Hacia PostgreSQL hay límites por defecto (5 s para conectar, 15 s por consulta,
 pool); los que traiga `DATABASE_URL` ganan.
 
 Los 401 y 403 llevan el mismo cuerpo de error que el resto (`code` y `detail`); si auth no entrega sus claves públicas
-(caído al arrancar), la petición recibe 503, no 500.
+(caído al arrancar), la petición recibe 503, no 500. Errores con el mismo modelo que booking: una subclase de
+`DomainException` por caso, con su `CODE`, y solo `ErrorHandler` decide el código HTTP.
 
 ## Trazas
 
@@ -171,7 +172,7 @@ también avise por webhook a tu máquina, ver `infra-cinema/DEVELOPMENT.md`,
 volver de Wompi o por el reconciliador.
 
 ```bash
-./gradlew build          # pruebas, reglas de arquitectura y 90 % de cobertura del dominio
+./gradlew build          # pruebas, reglas de arquitectura y 90 % de cobertura del dominio (necesita Docker)
 ./gradlew bootRun        # con las variables de .env.example; normalmente se usa Docker (infra-cinema)
 ```
 
@@ -181,7 +182,9 @@ El resultado de un pago y su evento se guardan en la misma transacción (tabla `
 los publica en Kafka y reintenta hasta lograrlo. Un evento puede llegar repetido, pero no perderse: booking y
 catalog ya ignoran los repetidos.
 
-Las pruebas de `contract/` comprueban este flujo completo: ver [`contract/README.md`](contract/README.md).
+Las pruebas de `contract/` comprueban este flujo completo: ver [`contract/README.md`](contract/README.md). El
+repositorio de pagos se prueba además contra un PostgreSQL real (Testcontainers): un solo cobro por compra, el
+bloqueo de fila entre webhook y reconciliador, y qué pagos revisa el reconciliador.
 
 ## Pruebas en sandbox
 
