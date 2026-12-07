@@ -2,4 +2,7 @@ dependencies {
     implementation project(':model')
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     runtimeOnly 'org.postgresql:postgresql'
+    // Pruebas contra un PostgreSQL de verdad (Docker). Versiones del BOM de Spring Boot.
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
 }
