@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -33,7 +34,8 @@ public class ErrorHandler {
         return respond(STATUS_BY_CODE.get(error.getCode()), new ErrorBody(error.getCode(), error.getMessage()));
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
+        ServletRequestBindingException.class})
     public ResponseEntity<ErrorBody> onInvalidRequest() {
         return respond(HttpStatus.UNPROCESSABLE_CONTENT, new ErrorBody("INVALID_REQUEST", "Petición inválida"));
     }
